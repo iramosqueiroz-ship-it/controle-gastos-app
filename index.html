@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meu Controle de Gastos</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mut:#6b7380;--bd:#e3e6ea;--ac:#2f6fed;--ok:#1f9d55;--bad:#d64545;--warn:#e0a100;--fun:#8a4fd6;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121418;--card:#1c2026;--tx:#eceff3;--mut:#97a0ad;--bd:#2c323a;--ac:#6b9bff;--ok:#42c27b;--bad:#ff7070;--warn:#f0b72f;--fun:#b88aff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121418;--card:#1c2026;--tx:#eceff3;--mut:#97a0ad;--bd:#2c323a;--ac:#6b9bff;--ok:#42c27b;--bad:#ff7070;--warn:#f0b72f;--fun:#b88aff;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0}header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.grid .card{margin:0}.lbl{color:var(--mut);font-size:12px}.val{font-size:20px;font-weight:700}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px}
+.tab,.chip{border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:8px 14px;border-radius:999px;cursor:pointer;white-space:nowrap;font:inherit}
+.tab.on,.chip.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+input,select{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:10px;width:100%}
+.row{display:flex;gap:8px;margin-bottom:8px}.row>*{flex:1;min-width:0}
+button.btn{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:11px 14px;font:inherit;font-weight:600;cursor:pointer;width:100%}
+button.x{background:none;border:0;color:var(--mut);cursor:pointer;font-size:18px;padding:4px 8px}
+.item{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--bd);gap:8px}
+.item:first-child{border-top:0}.item small{color:var(--mut);display:block}
+.bar{height:10px;background:var(--bd);border-radius:99px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;border-radius:99px}
+.in{color:var(--ok)}.out{color:var(--bad)}.fun{color:var(--fun)}
+.alert{padding:10px 12px;border-radius:10px;margin-top:8px;font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.empty{color:var(--mut);text-align:center;padding:14px 0}
+h2{font-size:16px;margin:0 0 10px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>💰 Meu Controle de Gastos</h1><input type="month" id="mes" style="width:auto"></header>
+<div class="tabs" id="tabs"></div>
+<div id="app"></div>
+</main>
+<script>
+const KEY='gastos-v1';
+let S=null;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+S=S||{inc:[],exp:[],cats:['Reserva de emergência','Renda fixa','Ações','Cartão','Contas fixas'],limit:300};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+let month=today().slice(0,7),tab='resumo',cat='Todas';
+const $=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inM=x=>x.date.slice(0,7)===month;
+const sum=a=>a.reduce((t,x)=>t+x.amount,0);
+const dt=d=>d.split('-').reverse().join('/');
+const TABS=[['resumo','📊 Resumo'],['ent','⬆️ Entradas'],['nec','💼 Destinos'],['laz','🎮 Lazer']];
+
+function totals(){
+  const inc=S.inc.filter(inM),exp=S.exp.filter(inM);
+  const nec=sum(exp.filter(e=>e.type==='nec')),laz=sum(exp.filter(e=>e.type==='laz')),ent=sum(inc);
+  return {inc,exp,nec,laz,ent,saldo:ent-nec-laz};
+}
+function formHtml(prefix,withCat){
+  return `<div class="card"><div class="row"><input id="${prefix}d" placeholder="Descrição"><input id="${prefix}v" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Valor (R$)"></div>
+  <div class="row">${withCat?`<select id="${prefix}c">${S.cats.map(c=>`<option>${esc(c)}</option>`).join('')}</select>`:''}<input id="${prefix}t" type="date" value="${today()}"></div>
+  <button class="btn" onclick="add('${prefix}')">Adicionar</button></div>`;
+}
+function listHtml(arr,kind){
+  if(!arr.length)return '<div class="empty">Nada por aqui neste mês.</div>';
+  return `<div class="card">`+arr.sort((a,b)=>b.date.localeCompare(a.date)).map(x=>`<div class="item"><div><b>${esc(x.desc)}</b><small>${dt(x.date)}${x.cat?' · '+esc(x.cat):''}</small></div><div><b class="${kind}">${fmt(x.amount)}</b><button class="x" onclick="del('${x.id}')" aria-label="Excluir">✕</button></div></div>`).join('')+`</div>`;
+}
+function render(){
+  $('mes').value=month;
+  $('tabs').innerHTML=TABS.map(([k,l])=>`<button class="tab ${tab===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
+  const T=totals();let h='';
+  if(tab==='resumo'){
+    const pct=S.limit>0?T.laz/S.limit*100:0;
+    h+=`<div class="grid"><div class="card"><div class="lbl">Entrou</div><div class="val in">${fmt(T.ent)}</div></div>
+    <div class="card"><div class="lbl">Ainda sem destino</div><div class="val ${T.saldo<0?'out':''}">${fmt(T.saldo)}</div></div>
+    <div class="card"><div class="lbl">Alocado em destinos</div><div class="val">${fmt(T.nec)}</div></div>
+    <div class="card"><div class="lbl">Comigo (lazer)</div><div class="val fun">${fmt(T.laz)}</div></div></div>`;
+    h+=limitCard(T.laz);
+    h+=`<div class="card"><div class="lbl">Total acumulado em todos os destinos (desde o início)</div><div class="val">${fmt(sum(S.exp.filter(e=>e.type==='nec')))}</div></div>`;
+    const by={};T.exp.filter(e=>e.type==='nec').forEach(e=>by[e.cat]=(by[e.cat]||0)+e.amount);
+    const keys=Object.keys(by).sort((a,b)=>by[b]-by[a]);
+    h+=`<div class="card"><h2>Para onde foi o dinheiro neste mês</h2>`+(keys.length?keys.map(k=>`<div><div class="item" style="border:0;padding:0"><span>${esc(k)}</span><b>${fmt(by[k])}</b></div><div class="bar"><i style="width:${by[k]/T.nec*100}%;background:var(--ac)"></i></div></div>`).join(''):'<div class="empty">Nada alocado neste mês.</div>')+`</div>`;
+  }
+  if(tab==='ent'){
+    h+=`<div class="card"><div class="lbl">Total de entradas no mês</div><div class="val in">${fmt(T.ent)}</div></div>`+formHtml('i',false)+listHtml(T.inc,'in');
+  }
+  if(tab==='nec'){
+    const all=['Todas',...S.cats];
+    const list=T.exp.filter(e=>e.type==='nec'&&(cat==='Todas'||e.cat===cat));
+    h+=`<div class="card"><div class="lbl">Alocado no mês${cat!=='Todas'?' · '+esc(cat):''}</div><div class="val">${fmt(sum(list))}</div><div class="lbl" style="margin-top:6px">Total acumulado${cat!=='Todas'?' em '+esc(cat):''}: <b>${fmt(sum(S.exp.filter(e=>e.type==='nec'&&(cat==='Todas'||e.cat===cat))))}</b></div></div>
+    ${Math.abs(T.saldo)>=0.005?`<div class="alert" style="margin:0 0 12px;background:${T.saldo>0?'color-mix(in srgb,var(--warn) 22%,transparent)':'color-mix(in srgb,var(--bad) 18%,transparent)'}">${T.saldo>0?`💡 Ainda restam <b>${fmt(T.saldo)}</b> das suas entradas sem destino neste mês.`:`⚠️ Você alocou <b>${fmt(-T.saldo)}</b> a mais do que entrou neste mês.`}</div>`:`<div class="alert" style="margin:0 0 12px;background:color-mix(in srgb,var(--ok) 18%,transparent)">✅ Todo o dinheiro do mês tem destino.</div>`}
+    <div class="card"><h2>Quanto tenho em cada destino</h2>${S.cats.length?S.cats.map(c=>{const all=S.exp.filter(e=>e.type==='nec'&&e.cat===c);return `<div class="item"><div><b>${esc(c)}</b><small>+ ${fmt(sum(all.filter(inM)))} neste mês</small></div><b>${fmt(sum(all))}</b></div>`}).join(''):'<div class="empty">Crie seu primeiro destino abaixo.</div>'}</div>
+    <div class="chips">${all.map(c=>`<button class="chip ${cat===c?'on':''}" onclick="setCat(this.dataset.c)" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <div class="card"><div class="row"><input id="nc_new" placeholder="Novo destino (ex.: Tesouro, CDB, Bitcoin...)"><button class="btn" style="flex:0 0 auto;width:auto" onclick="addCat()">+ Destino</button></div>
+    ${cat!=='Todas'?`<button class="x" style="font-size:13px" onclick="delCat()">Excluir destino “${esc(cat)}”</button>`:''}</div>`
+    +formHtml('n',true)+listHtml(list,'out');
+  }
+  if(tab==='laz'){
+    h+=limitCard(T.laz)+`<div class="card"><h2>Limite mensal de lazer</h2><div class="row"><input id="lim" type="number" inputmode="decimal" min="0" step="10" value="${S.limit}"><button class="btn" style="flex:0 0 auto;width:auto" onclick="setLim()">Salvar</button></div></div>`
+    +formHtml('l',false)+listHtml(T.exp.filter(e=>e.type==='laz'),'fun');
+  }
+  $('app').innerHTML=h;
+}
+function limitCard(laz){
+  if(!(S.limit>0))return '';
+  const p=laz/S.limit*100,col=p>=100?'var(--bad)':p>=80?'var(--warn)':'var(--ok)';
+  let msg=`Restam ${fmt(S.limit-laz)} para se divertir este mês.`,bg='var(--bg)';
+  if(p>=100){msg=`🚨 Você estourou o limite em ${fmt(laz-S.limit)}. Segura a onda!`;bg='color-mix(in srgb,var(--bad) 18%,transparent)'}
+  else if(p>=80){msg=`⚠️ Atenção: já usou ${p.toFixed(0)}% do limite. Faltam ${fmt(S.limit-laz)}.`;bg='color-mix(in srgb,var(--warn) 22%,transparent)'}
+  return `<div class="card"><div class="item" style="border:0;padding:0"><b>Limite de lazer</b><span>${fmt(laz)} / ${fmt(S.limit)}</span></div><div class="bar"><i style="width:${Math.min(p,100)}%;background:${col}"></i></div><div class="alert" style="background:${bg}">${msg}</div></div>`;
+}
+function go(k){tab=k;render()}
+function setCat(c){cat=c;render()}
+function add(p){
+  const desc=$(p+'d').value.trim(),amount=parseFloat($(p+'v').value),date=$(p+'t').value||today();
+  if(!desc||!(amount>0)){alert('Preencha a descrição e um valor maior que zero.');return}
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  if(p==='i')S.inc.push({id,desc,amount,date});
+  else S.exp.push({id,desc,amount,date,type:p==='n'?'nec':'laz',cat:p==='n'?$('nc_sel'+'')&&0||$(p+'c').value:''});
+  save();month=date.slice(0,7);render();
+  if(p==='l'){const t=totals();if(S.limit>0&&t.laz>S.limit)alert('🚨 Você ultrapassou seu limite de lazer deste mês!')}
+}
+function del(id){if(!confirm('Excluir este lançamento?'))return;S.inc=S.inc.filter(x=>x.id!==id);S.exp=S.exp.filter(x=>x.id!==id);save();render()}
+function addCat(){const n=$('nc_new').value.trim();if(!n)return;if(!S.cats.includes(n))S.cats.push(n);cat=n;save();render()}
+function delCat(){if(!confirm('Excluir o destino "'+cat+'"? Os valores já lançados continuam salvos.'))return;S.cats=S.cats.filter(c=>c!==cat);cat='Todas';save();render()}
+function setLim(){S.limit=Math.max(0,parseFloat($('lim').value)||0);save();render()}
+$('mes').onchange=e=>{if(e.target.value){month=e.target.value;render()}};
+render();
+</script>
+</body>
+</html>
